@@ -14,36 +14,27 @@ document.addEventListener('DOMContentLoaded', function () {
 });
 
 // Initialize Task Module
-function initializeTaskModule() {
-    loadTasksFromStorage();
+async function initializeTaskModule() {
+    await loadTasksFromAPI();
     setupEventListeners();
-    setupFilterStyles(); // Keeps existing styles and adds new ones
-
-    // Initial render
+    setupFilterStyles();
     renderTasks();
 }
 
-// Load tasks from localStorage
-function loadTasksFromStorage() {
-    const storedTasks = localStorage.getItem('frc_tasks');
-    if (storedTasks) {
-        try {
-            tasks = JSON.parse(storedTasks);
-            tasks = tasks.map(task => ({
-                ...task,
-                title: sanitizeString(task.title),
-                description: sanitizeString(task.description),
-                department: sanitizeString(task.department),
-                status: sanitizeString(task.status),
-                assignedTo: task.assignedTo.map(p => sanitizeString(p))
-            }));
-        } catch (e) {
-            console.error('Task data corrupted:', e);
-            tasks = [];
-        }
+// Load tasks from API
+async function loadTasksFromAPI() {
+    try {
+        const response = await fetch('api/tasks.php');
+        if (!response.ok) throw new Error('Network response was not ok');
+        tasks = await response.json();
+    } catch (error) {
+        console.error('Error loading tasks:', error);
+        // Fallback or empty state could be handled here
+        tasks = [];
     }
 }
 
+// NOTE: sanitizeString is handled by PHP now, but kept if needed for UI input
 function sanitizeString(str) {
     if (!str) return '';
     return str
@@ -52,10 +43,8 @@ function sanitizeString(str) {
         .replace(/Ã/g, '');
 }
 
-function saveTasksToStorage() {
-    localStorage.setItem('frc_tasks', JSON.stringify(tasks));
-    calculateAndRenderCounts(); // Update counts immediately
-}
+// Save is now individual Update/Create calls, removed generic saveTasksToStorage
+
 
 // Setup Event Listeners
 function setupEventListeners() {
@@ -464,17 +453,29 @@ function closeStatusSelectModal() {
     statusChangeTaskId = null;
 }
 
-function updateTaskStatus(newStatus) {
+async function updateTaskStatus(newStatus) {
     if (statusChangeTaskId) {
-        const taskIndex = tasks.findIndex(t => t.id === statusChangeTaskId);
-        if (taskIndex !== -1) {
-            tasks[taskIndex].status = newStatus;
-            saveTasksToStorage();
-            renderTasks();
-            const detailStatus = document.getElementById('detailStatus');
-            if (detailStatus && !document.getElementById('taskDetailModal').classList.contains('hidden')) {
-                detailStatus.className = `badge ${getStatusBadgeClass(newStatus)}`;
-                detailStatus.textContent = newStatus;
+        const task = tasks.find(t => t.id == statusChangeTaskId); // Ensure loose equality for ID
+        if (task) {
+            try {
+                const response = await fetch('api/tasks.php', {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ id: statusChangeTaskId, status: newStatus })
+                });
+
+                if (response.ok) {
+                    task.status = newStatus; // Optimistic update
+                    renderTasks();
+                    const detailStatus = document.getElementById('detailStatus');
+                    if (detailStatus && !document.getElementById('taskDetailModal').classList.contains('hidden')) {
+                        detailStatus.className = `badge ${getStatusBadgeClass(newStatus)}`;
+                        detailStatus.textContent = newStatus;
+                    }
+                }
+            } catch (error) {
+                console.error('Failed to update status:', error);
+                alert('Durum güncellenemedi.');
             }
         }
     }
@@ -568,19 +569,41 @@ function handleTaskFormSubmit(event) {
     closeTaskModal();
 }
 
-function createTask(taskData) {
-    const newTask = { id: generateUniqueId(), ...taskData };
-    tasks.push(newTask);
-    saveTasksToStorage();
-    renderTasks();
+async function createTask(taskData) {
+    try {
+        const response = await fetch('api/tasks.php', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(taskData)
+        });
+
+        if (response.ok) {
+            const result = await response.json();
+            // Reload tasks to get the new ID and server-formatted data
+            await loadTasksFromAPI();
+            renderTasks();
+        }
+    } catch (error) {
+        console.error('Error creating task:', error);
+        alert('Görev oluşturulamadı.');
+    }
 }
 
-function updateTask(taskId, taskData) {
-    const taskIndex = tasks.findIndex(t => t.id === taskId);
-    if (taskIndex !== -1) {
-        tasks[taskIndex] = { id: taskId, ...taskData };
-        saveTasksToStorage();
-        renderTasks();
+async function updateTask(taskId, taskData) {
+    try {
+        const response = await fetch('api/tasks.php', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id: taskId, ...taskData })
+        });
+
+        if (response.ok) {
+            await loadTasksFromAPI();
+            renderTasks();
+        }
+    } catch (error) {
+        console.error('Error updating task:', error);
+        alert('Görev güncellenemedi.');
     }
 }
 
@@ -609,10 +632,20 @@ function confirmDelete() {
     closeDeleteModal();
 }
 
-function deleteTask(taskId) {
-    tasks = tasks.filter(t => t.id !== taskId);
-    saveTasksToStorage();
-    renderTasks();
+async function deleteTask(taskId) {
+    try {
+        const response = await fetch(`api/tasks.php?id=${taskId}`, {
+            method: 'DELETE'
+        });
+
+        if (response.ok) {
+            tasks = tasks.filter(t => t.id != taskId); // Optimistic removal
+            renderTasks();
+        }
+    } catch (error) {
+        console.error('Error deleting task:', error);
+        alert('Görev silinemedi.');
+    }
 }
 
 // Utility
