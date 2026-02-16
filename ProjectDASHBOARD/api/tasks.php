@@ -1,5 +1,14 @@
 <?php
 header("Content-Type: application/json; charset=UTF-8");
+header("Access-Control-Allow-Origin: *");
+header("Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS");
+header("Access-Control-Allow-Headers: Content-Type");
+
+if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
+    http_response_code(200);
+    exit();
+}
+
 require_once '../db.php';
 
 $method = $_SERVER['REQUEST_METHOD'];
@@ -30,7 +39,8 @@ function handleGet($pdo) {
         
         // Decode JSON columns
         foreach ($tasks as &$task) {
-            $task['assignedTo'] = json_decode($task['assigned_to']);
+            $decoded = json_decode($task['assigned_to']);
+            $task['assignedTo'] = is_array($decoded) ? $decoded : [];
             // Map snake_case to camelCase for frontend compatibility
             $task['deadlineStart'] = $task['deadline_start'];
             $task['deadlineEnd'] = $task['deadline_end'];
@@ -66,8 +76,8 @@ function handlePost($pdo) {
             ':department' => $data['department'],
             ':status' => $data['status'] ?? 'Beklemede',
             ':assigned_to' => json_encode($data['assignedTo'] ?? []),
-            ':deadline_start' => $data['deadlineStart'] ?? null,
-            ':deadline_end' => $data['deadlineEnd'] ?? null
+            ':deadline_start' => !empty($data['deadlineStart']) ? $data['deadlineStart'] : null,
+            ':deadline_end' => !empty($data['deadlineEnd']) ? $data['deadlineEnd'] : null
         ]);
         
         echo json_encode(['id' => $pdo->lastInsertId(), 'message' => 'Task created']);
@@ -96,8 +106,8 @@ function handlePut($pdo) {
         if (isset($data['department'])) { $fields[] = "department = :department"; $params[':department'] = $data['department']; }
         if (isset($data['status'])) { $fields[] = "status = :status"; $params[':status'] = $data['status']; }
         if (isset($data['assignedTo'])) { $fields[] = "assigned_to = :assigned_to"; $params[':assigned_to'] = json_encode($data['assignedTo']); }
-        if (isset($data['deadlineStart'])) { $fields[] = "deadline_start = :deadline_start"; $params[':deadline_start'] = $data['deadlineStart']; }
-        if (isset($data['deadlineEnd'])) { $fields[] = "deadline_end = :deadline_end"; $params[':deadline_end'] = $data['deadlineEnd']; }
+        if (isset($data['deadlineStart'])) { $fields[] = "deadline_start = :deadline_start"; $params[':deadline_start'] = !empty($data['deadlineStart']) ? $data['deadlineStart'] : null; }
+        if (isset($data['deadlineEnd'])) { $fields[] = "deadline_end = :deadline_end"; $params[':deadline_end'] = !empty($data['deadlineEnd']) ? $data['deadlineEnd'] : null; }
 
         if (empty($fields)) {
             echo json_encode(['message' => 'No changes']);

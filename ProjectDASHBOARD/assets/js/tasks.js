@@ -1,6 +1,7 @@
 ﻿// FRC Dashboard - Task Management Module
 
 // State Management
+const API_URL = 'http://localhost/ProjectDASHBOARD/api/tasks.php';
 let tasks = [];
 let currentFilter = 'Tümü';
 let currentStatusFilter = 'ongoing';
@@ -24,7 +25,7 @@ async function initializeTaskModule() {
 // Load tasks from API
 async function loadTasksFromAPI() {
     try {
-        const response = await fetch('api/tasks.php');
+        const response = await fetch(API_URL);
         if (!response.ok) throw new Error('Network response was not ok');
         tasks = await response.json();
     } catch (error) {
@@ -208,7 +209,7 @@ function renderTasks() {
                                     </span>
                                     <span class="w-1 h-1 rounded-full bg-slate-600"></span>
                                     <span class="text-slate-400 truncate max-w-[150px]">
-                                        ${task.assignedTo.join(', ')}
+                                        ${(task.assignedTo || []).join(', ')}
                                     </span>
                                 </div>
                             </div>
@@ -458,7 +459,7 @@ async function updateTaskStatus(newStatus) {
         const task = tasks.find(t => t.id == statusChangeTaskId); // Ensure loose equality for ID
         if (task) {
             try {
-                const response = await fetch('api/tasks.php', {
+                const response = await fetch(API_URL, {
                     method: 'PUT',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ id: statusChangeTaskId, status: newStatus })
@@ -571,7 +572,7 @@ function handleTaskFormSubmit(event) {
 
 async function createTask(taskData) {
     try {
-        const response = await fetch('api/tasks.php', {
+        const response = await fetch(API_URL, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(taskData)
@@ -579,19 +580,19 @@ async function createTask(taskData) {
 
         if (response.ok) {
             const result = await response.json();
-            // Reload tasks to get the new ID and server-formatted data
             await loadTasksFromAPI();
             renderTasks();
+        } else {
+            console.error('API Error:', await response.text());
         }
     } catch (error) {
         console.error('Error creating task:', error);
-        alert('Görev oluşturulamadı.');
     }
 }
 
 async function updateTask(taskId, taskData) {
     try {
-        const response = await fetch('api/tasks.php', {
+        const response = await fetch(API_URL, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ id: taskId, ...taskData })
@@ -634,7 +635,7 @@ function confirmDelete() {
 
 async function deleteTask(taskId) {
     try {
-        const response = await fetch(`api/tasks.php?id=${taskId}`, {
+        const response = await fetch(`${API_URL}?id=${taskId}`, {
             method: 'DELETE'
         });
 
